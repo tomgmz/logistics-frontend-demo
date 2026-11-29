@@ -6,8 +6,9 @@ import { useRouter } from 'next/navigation'
 import { AxiosError } from 'axios'
 import {
   requestOtp, verifyOtp, loginWithPassword, getMe, getAuthStatus,
-  requestPasswordReset, AuthUser,
+  requestPasswordReset, AuthUser, loginAsDemoRole,
 } from '@/lib/api/auth.api'
+import { IS_DEMO, DEMO_ROLES } from '@/lib/demo'
 import { useAuthStore } from '@/lib/store/auth.store'
 import { ROLE_ROUTES } from '@/constants/roles'
 import { now } from '@/app/utils/serverTime'
@@ -402,7 +403,72 @@ function ForgotPasswordStep({
   )
 }
 
-function EmailStep({ initialEmail = '', onSuccess }: { initialEmail?: string; onSuccess: (email: string) => void }) {
+/**
+ * Panel demo build only (lib/demo.ts): one tap signs in as a seeded account of
+ * that role, through /api/auth/demo-login (the password stays on the server).
+ */
+function DemoRolePicker({ onSuccess }: { onSuccess: (user: AuthUser, portalUrl: string) => void }) {
+  const [busy,  setBusy]  = useState<string | null>(null)
+  const [error, setError] = useState('')
+
+  const signIn = async (role: string) => {
+    if (busy) return
+    setBusy(role); setError('')
+    try {
+      const res = await loginAsDemoRole(role)
+      onSuccess(res.user, getFallbackRoute(res.user.role))
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Could not sign in to the demo account. Please try again.'))
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-[0.8rem] leading-relaxed text-white/60"
+        style={{ fontFamily: "var(--font-league-spartan), 'League Spartan', sans-serif" }}>
+        Demo with sample data. Sign in as:
+      </p>
+      <div className="flex flex-col gap-2">
+        {DEMO_ROLES.map((r) => (
+          <button
+            key={r.key}
+            type="button"
+            onClick={() => signIn(r.key)}
+            disabled={!!busy}
+            className={METHOD_CARD + ' !py-3'}
+            style={METHOD_CARD_BLUR}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-white text-[0.95rem]">{r.label}</span>
+              <span className="block text-white/45 text-[0.78rem]"
+                style={{ fontFamily: "var(--font-league-spartan), 'League Spartan', sans-serif" }}>
+                {r.hint}
+              </span>
+            </span>
+            {busy === r.key && (
+              <span className="inline-block w-4 h-4 shrink-0 border-2 border-white/20 border-t-white/60 rounded-full animate-spin" />
+            )}
+          </button>
+        ))}
+      </div>
+      <AnimatePresence>
+        {error && <ErrorMessage message={error} />}
+      </AnimatePresence>
+      <div className="flex items-center gap-3 pt-2 text-[0.75rem] text-white/35">
+        <span className="h-px flex-1 bg-white/10" />
+        or sign in with an email
+        <span className="h-px flex-1 bg-white/10" />
+      </div>
+    </div>
+  )
+}
+
+function EmailStep({ initialEmail = '', onSuccess, onDemoSuccess }: {
+  initialEmail?: string
+  onSuccess: (email: string) => void
+  onDemoSuccess?: (user: AuthUser, portalUrl: string) => void
+}) {
   // Coming back via "Change email" keeps the address typed, so a typo is a quick fix.
   const [email,   setEmail]   = useState(initialEmail)
   const [loading, setLoading] = useState(false)
@@ -430,6 +496,7 @@ function EmailStep({ initialEmail = '', onSuccess }: { initialEmail?: string; on
       transition={{ duration: 0.3, ease: [0.25, 0.46, 0.45, 0.94] }}
       className="flex flex-col gap-7"
     >
+      {IS_DEMO && onDemoSuccess && <DemoRolePicker onSuccess={onDemoSuccess} />}
       <form onSubmit={handleSubmit} className="flex flex-col gap-6">
         <GlassInput icon={<IconMail />} label="Email">
           <input
@@ -1462,7 +1529,7 @@ export default function SignInModal({ isOpen, onClose, notice }: SignInModalProp
                     </p>
                   )}
                   {step === 'email' && (
-                    <EmailStep key="email" initialEmail={email} onSuccess={handleEmailSuccess} />
+                    <EmailStep key="email" initialEmail={email} onSuccess={handleEmailSuccess} onDemoSuccess={handleAuthSuccess} />
                   )}
                   {step === 'method' && (
                     <MethodStep

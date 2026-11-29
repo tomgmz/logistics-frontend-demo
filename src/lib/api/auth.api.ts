@@ -292,6 +292,12 @@ export async function loginWithPassword(
   return data.data as AuthResponse
 }
 
+/** Panel demo build only (lib/demo.ts): sign in as a seeded account by role. */
+export async function loginAsDemoRole(role: string): Promise<AuthResponse> {
+  const { data } = await nextApi.post('/api/auth/demo-login', { role })
+  return data.data as AuthResponse
+}
+
 export async function changePassword(password: string): Promise<void> {
   await proxyApi.post('/auth/change-password', { password })
 }

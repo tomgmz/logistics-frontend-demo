@@ -13,6 +13,8 @@ import StickyHeaderScrollbar from '@/components/ui/StickyHeaderScrollbar';
 import './globals.css';
 import { cn } from "@/lib/utils";
 import { SITE_URL } from '@/constants/site';
+import DemoBanner from '@/components/DemoBanner';
+import { IS_DEMO } from '@/lib/demo';
 
 
 export const viewport: Viewport = {
@@ -34,6 +36,8 @@ export const metadata: Metadata = {
     type: 'website',
     siteName: '8338 Logistics Services',
   },
+  // The panel demo build is never indexed (lib/demo.ts).
+  ...(IS_DEMO && { robots: { index: false, follow: false } }),
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -60,6 +64,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </StoreProvider>
         </QueryProvider>
         <AppToaster />
+        <DemoBanner />
       </body>
     </html>
   );
