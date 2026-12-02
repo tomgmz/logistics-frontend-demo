@@ -9,6 +9,7 @@ import {
   requestPasswordReset, AuthUser, loginAsDemoRole,
 } from '@/lib/api/auth.api'
 import { IS_DEMO, DEMO_ROLES } from '@/lib/demo'
+import { appToast } from '@/lib/toast'
 import { useAuthStore } from '@/lib/store/auth.store'
 import { ROLE_ROUTES } from '@/constants/roles'
 import { now } from '@/app/utils/serverTime'
@@ -1036,6 +1037,7 @@ function OtpStep({
 function PasswordStep({
   email,
   onSuccess,
+  onCodeRequired,
   onBack,
   onChangeEmail,
   onRequestReset,
@@ -1043,6 +1045,8 @@ function PasswordStep({
 }: {
   email: string
   onSuccess: (user: AuthUser, portalUrl: string) => void
+  /** After an IT Administrator reset the password is not enough: the server emailed a code (EMAIL_CODE_REQUIRED). */
+  onCodeRequired: (message: string) => void
   onBack: () => void
   onChangeEmail: () => void
   onRequestReset: () => void
@@ -1124,6 +1128,11 @@ function PasswordStep({
       onSuccess(res.user, destination)
     } catch (err) {
       const message = extractErrorMessage(err, 'Incorrect password. Please try again.')
+      if ((err as { response?: { data?: { code?: unknown } } })?.response?.data?.code === 'EMAIL_CODE_REQUIRED') {
+        setPassword('')
+        onCodeRequired(message)
+        return
+      }
       const detected = classifyError(message)
       setError(message)
       setLockState(detected)
@@ -1387,6 +1396,16 @@ export default function SignInModal({ isOpen, onClose, notice }: SignInModalProp
     setStep('otp')
   }
 
+  // After an IT Administrator reset: the right temporary password, and the
+  // server has already emailed a code. Straight to the code screen, with the
+  // resend wait already running.
+  const handleCodeRequired = (message: string) => {
+    setMethod('otp')
+    resendExpiresAt.current = now() + RESEND_SECS * 1000
+    appToast.info(message)
+    setStep('otp')
+  }
+
   const handleSelectPassword = () => {
     setMethod('password')
     setStep('password')
@@ -1563,6 +1582,7 @@ export default function SignInModal({ isOpen, onClose, notice }: SignInModalProp
                       key="password"
                       email={email}
                       onSuccess={handleAuthSuccess}
+                      onCodeRequired={handleCodeRequired}
                       onBack={() => setStep('method')}
                       onChangeEmail={() => setStep('email')}
                       onRequestReset={() => setStep('forgot')}
